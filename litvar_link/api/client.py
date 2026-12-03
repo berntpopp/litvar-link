@@ -146,12 +146,12 @@ class LitVar2Client:
         Raises:
             RateLimitError, ServiceUnavailableError, LitVarAPIError.
         """
-        await self._apply_rate_limit()
         url = urljoin(self.config.base_url, endpoint)
         start_time = time.time()
         last_error: Exception | None = None
 
         for attempt in range(self.config.max_retries + 1):
+            await self._apply_rate_limit()
             try:
                 response = await self._send_request_once(method, url, params, data)
                 return self._handle_response(response, url, method, start_time)
@@ -194,12 +194,10 @@ class LitVar2Client:
         raise last_error or LitVarAPIError("Request failed after all retries")
 
     async def _apply_rate_limit(self) -> None:
-        """Acquire a rate-limit token and sleep if throttled."""
+        """Acquire a rate-limit token, logging if throttled."""
         wait_time = await self.rate_limiter.acquire()
-        if wait_time > 0:
-            if self.logger:
-                self.logger.debug("Rate limit applied", wait_time=wait_time)
-            await asyncio.sleep(wait_time)
+        if wait_time > 0 and self.logger:
+            self.logger.debug("Rate limit applied", wait_time=wait_time)
 
     async def _send_request_once(
         self,

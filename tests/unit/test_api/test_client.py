@@ -147,7 +147,7 @@ class TestTokenBucketRateLimiter:
         assert limiter.current_rate() == 0.0
 
         # Simulate some requests
-        now = time.time()
+        now = time.monotonic()
         limiter.request_times = [now - 2, now - 1, now - 0.5, now]
 
         rate = limiter.current_rate()

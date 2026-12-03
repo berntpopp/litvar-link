@@ -66,7 +66,16 @@ def create_unified_app(
     logger: FilteringBoundLogger | None = None,
 ) -> tuple[FastAPI, Callable[[], Awaitable[None]]]:
     """Create the guarded REST host and mount the native-guarded MCP app."""
-    service_factory, close_services = _make_service_factory(logger)
+    app_ref: list[FastAPI] = []
+    fallback_factory, close_services = _make_service_factory(logger)
+
+    def service_factory() -> VariantService:
+        if app_ref:
+            state_service = getattr(app_ref[0].state, "variant_service", None)
+            if isinstance(state_service, VariantService):
+                return state_service
+        return fallback_factory()
+
     mcp = create_litvar_mcp(service_factory=service_factory)
     mcp_http_app = mcp.http_app(
         path=settings.mcp_path,
@@ -77,6 +86,7 @@ def create_unified_app(
         allowed_origins=settings.allowed_origins,
     )
     application = create_http_app(extra_lifespan=mcp_http_app.lifespan)
+    app_ref.append(application)
     application.mount("/", mcp_http_app)
     return application, close_services
 
@@ -168,8 +178,16 @@ class UnifiedServerManager:
             self.logger.info("Initializing app state using lifespan context...")
 
         async with lifespan(application):
-            # Build the explicit MCP facade within the lifespan context.
-            service_factory, close_services = _make_service_factory(self.logger)
+            # Build the explicit MCP facade within the lifespan context, sharing
+            # the lifespan-owned VariantService on app.state when available.
+            fallback_factory, close_services = _make_service_factory(self.logger)
+
+            def service_factory() -> VariantService:
+                state_service = getattr(application.state, "variant_service", None)
+                if isinstance(state_service, VariantService):
+                    return state_service
+                return fallback_factory()
+
             mcp = create_litvar_mcp(service_factory=service_factory)
 
             if self.logger:

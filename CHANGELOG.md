@@ -6,6 +6,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.4.2] - 2026-12-03
+
+### Fixed
+
+- Hardened `TokenBucketRateLimiter` with `time.monotonic()` and O(1) FIFO slot reservation so
+  concurrent callers serialize without double-sleeping, and acquired a rate-limit token on each
+  retry attempt in `LitVar2Client`.
+- Shared the lifespan-owned `VariantService` singleton on `app.state` across REST dependencies
+  and the mounted MCP facade (with concurrency and singleton hardening tests).
+
+### Changed
+
+- Removed unused runtime dependencies (`asgi-correlation-id`, `prometheus-client`) from
+  `pyproject.toml` and `uv.lock`.
+- Updated `docker/Dockerfile` `python:3.14-slim` base image digest and removed `user: root` from
+  `docker/docker-compose.dev.yml`.
+- Updated vendored conformance checks for RFC 3339 UTC-Z provenance timestamps and Origin
+  validation (§2.5), and streamlined CI workflows (`make lint-all`, pinned `setup-uv`, security
+  job timeouts, removed redundant `docker.yml` and legacy `release.yml`).
+
 ## [6.4.1] - 2026-11-26
 
 ### Fixed

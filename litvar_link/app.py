@@ -10,9 +10,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from litvar_link import __version__
 
+from .api.client import LitVar2Client
 from .api.routes import genes, health, publications, sensor, variants
-from .config import settings
+from .config import get_api_config, get_cache_config, settings
 from .logging_config import configure_logging, log_server_startup
+from .services.variant_service import VariantService
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -24,9 +26,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     logger = configure_logging()
     log_server_startup(logger, "startup", settings.host, settings.port)
 
-    yield
+    client = LitVar2Client(config=get_api_config(), logger=logger)
+    service = VariantService(client=client, cache_config=get_cache_config(), logger=logger)
+    app.state.variant_service = service
 
-    logger.info("Application shutting down")
+    try:
+        yield
+    finally:
+        logger.info("Application shutting down")
+        await service.client.close()
+        if hasattr(app.state, "variant_service"):
+            delattr(app.state, "variant_service")
 
 
 def _configure_app(app: FastAPI) -> None:

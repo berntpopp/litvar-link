@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "litvar-link"
-version = "6.4.1"
+version = "6.4.2"
 description = "High-performance MCP/API server for NCBI's LitVar2 genetic variant database"
 readme = "README.md"
 license = {text = "MIT"}
@@ -48,8 +48,6 @@ dependencies = [
     "async-lru>=2.0.4,<3.0.0",
     # Logging, correlation, and monitoring
     "structlog>=26.1.0,<27.0.0",
-    "asgi-correlation-id>=5.0.1,<6.0.0",
-    "prometheus-client>=0.26.0,<1.0.0",
     "orjson>=3.10.0,<4.0.0",
     # CLI interface
     "typer>=0.27.2,<1.0.0",
@@ -144,8 +142,6 @@ module = [
     "structlog.*",
     "rich.*",
     "typer.*",
-    "asgi_correlation_id.*",
-    "prometheus_client.*",
 ]
 ignore_missing_imports = true
 

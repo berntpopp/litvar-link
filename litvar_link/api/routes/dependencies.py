@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from structlog.typing import FilteringBoundLogger
 
 from litvar_link.api.client import LitVar2Client
@@ -20,9 +20,15 @@ def get_logger() -> FilteringBoundLogger:
 
 
 async def get_litvar_client(
+    request: Request,
     logger: Annotated[FilteringBoundLogger, Depends(get_logger)],
 ) -> AsyncGenerator[LitVar2Client]:
-    """Get LitVar2 API client instance."""
+    """Get LitVar2 API client instance, reusing the lifespan singleton when present."""
+    state_service = getattr(request.app.state, "variant_service", None)
+    if isinstance(state_service, VariantService):
+        yield state_service.client
+        return
+
     config = get_api_config()
     client = LitVar2Client(config=config, logger=logger)
 
@@ -33,10 +39,15 @@ async def get_litvar_client(
 
 
 def get_variant_service(
+    request: Request,
     client: Annotated[LitVar2Client, Depends(get_litvar_client)],
     logger: Annotated[FilteringBoundLogger, Depends(get_logger)],
 ) -> VariantService:
-    """Get variant service instance."""
+    """Get variant service instance, reusing the lifespan singleton when present."""
+    state_service = getattr(request.app.state, "variant_service", None)
+    if isinstance(state_service, VariantService) and state_service.client is client:
+        return state_service
+
     cache_config = get_cache_config()
     return VariantService(
         client=client,
