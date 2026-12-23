@@ -12,6 +12,8 @@ from litvar_link.models import CacheStatsResponse, HealthResponse
 
 from .dependencies import ClientDep, LoggerDep, ServiceDep
 
+_started_at = time.monotonic()
+
 router = APIRouter(prefix="/api/health", tags=["Health"])
 
 
@@ -35,8 +37,6 @@ async def health_check(
     - System resource usage (if available)
     - Error rates and response times
     """
-    start_time = time.time()
-
     # Check LitVar2 API health
     litvar_health = await client.health_check()
     litvar_status = litvar_health.get("status", "unknown")
@@ -50,7 +50,7 @@ async def health_check(
     if litvar_status != "healthy":
         overall_status = "degraded"
 
-    uptime = time.time() - start_time
+    uptime = time.monotonic() - _started_at
 
     logger.info(
         "Health check completed",

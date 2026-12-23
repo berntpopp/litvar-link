@@ -6,6 +6,29 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.4.3] - 2026-12-23
+
+### Security
+
+- Removed the `orjson` dependency (known advisory, no fixed release). JSON logs now use the
+  standard library encoder.
+- HTTP mode no longer logs `httpx` request lines: at INFO they contained the full LitVar2 URL,
+  i.e. the queried rsID, gene or variant.
+
+### Fixed
+
+- A 401, 403 or other refusal by LitVar2 is reported as `upstream_unavailable`, not as
+  `invalid_input` with the advice to rewrite the query.
+- `Retry-After` sent as an HTTP date no longer turns a rate limit into a retried generic error.
+- `has_more` counts the rows LitVar2 returned, so one unparsable row cannot hide further matches.
+- `/api/health` reports the service uptime (it was the duration of the health check itself), and
+  HTTP error responses count against `success_rate`.
+
+### Changed
+
+- `search_gene_variants` shapes only the requested page instead of every variant of the gene.
+- Refreshed the dependency lock and the pinned CodeQL action.
+
 ## [6.4.2] - 2026-12-03
 
 ### Fixed

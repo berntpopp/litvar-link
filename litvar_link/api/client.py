@@ -14,6 +14,7 @@ from litvar_link.api.rate_limiter import TokenBucketRateLimiter
 from litvar_link.api.retry import (
     HTTP_TOO_MANY_REQUESTS,
     backoff_delay,
+    parse_retry_after,
     raise_for_status_code,
 )
 from litvar_link.api.url_guard import (
@@ -175,6 +176,7 @@ class LitVar2Client:
                     "LitVar2 request blocked by the outbound URL/size policy.",
                 ) from None
             except LitVarAPIError, RateLimitError, ServiceUnavailableError:
+                self.total_requests += 1  # an HTTP error status counts against success_rate
                 raise
             except httpx.TimeoutException as exc:
                 last_error = ServiceUnavailableError(f"Request timeout: {url}")
@@ -221,7 +223,7 @@ class LitVar2Client:
         if self.logger:
             log_api_request(self.logger, method, url, response_time, response.status_code)
         retry_after = (
-            float(response.headers.get("Retry-After", 0)) or None
+            parse_retry_after(response.headers.get("Retry-After"))
             if response.status_code == HTTP_TOO_MANY_REQUESTS
             else None
         )

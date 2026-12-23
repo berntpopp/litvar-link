@@ -212,7 +212,7 @@ class VariantService:
             from litvar_link.models.endpoint_specific import AutocompleteVariantItem
 
             fetched = self._parse_items(variant_data, AutocompleteVariantItem)
-            has_more = self._page_has_more(len(fetched), limit)
+            has_more = self._page_has_more(len(variant_data), limit)
             variants = fetched[:limit]
 
             search_time = (time.time() - start_time) * 1000

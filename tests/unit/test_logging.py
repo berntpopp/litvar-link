@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import logging
 import sys
 from unittest.mock import Mock, patch
-
-import pytest
 
 from litvar_link import logging_config
 from litvar_link.config import settings
@@ -189,65 +186,23 @@ class TestConfigureLogging:
             mock_renderer.assert_called_with(colors=True)
 
 
-class TestOrjsonSerializer:
-    """Test the orjson_serializer function."""
+class TestJsonRendering:
+    """LOG_FORMAT=json renders every record as one JSON object."""
 
-    def test_orjson_serializer_with_orjson_available(self):
-        """Test serializer when orjson is available."""
-        test_data = {"key": "value", "number": 42}
+    def _render(self, **event):
+        with patch.object(logging_config.settings, "log_format", "json"):
+            renderer = logging_config._build_processors(is_stdio_mode=False)[-1]
+        return json.loads(renderer(None, "info", event))
 
-        # Mock orjson module and its dumps method
-        mock_orjson = Mock()
-        mock_orjson.dumps.return_value = b'{"key":"value","number":42}'
+    def test_renders_json(self):
+        assert self._render(key="value", number=42) == {"key": "value", "number": 42}
 
-        # Patch the import of orjson in the try block
-        with patch.dict("sys.modules", {"orjson": mock_orjson}):
-            result = logging_config.orjson_serializer(test_data)
-
-            assert result == '{"key":"value","number":42}'
-            mock_orjson.dumps.assert_called_once_with(test_data)
-
-    def test_orjson_serializer_fallback_to_json(self):
-        """Test serializer fallback to standard json when orjson is not available."""
-        test_data = {"key": "value", "number": 42}
-
-        # Temporarily remove orjson from sys.modules to simulate ImportError
-        original_modules = sys.modules.copy()
-        if "orjson" in sys.modules:
-            del sys.modules["orjson"]
-
-        try:
-            result = logging_config.orjson_serializer(test_data)
-
-            # Should return valid JSON string
-            parsed = json.loads(result)
-            assert parsed == test_data
-        finally:
-            # Restore original sys.modules
-            sys.modules.clear()
-            sys.modules.update(original_modules)
-
-    def test_orjson_serializer_with_non_serializable_object(self):
-        """Test serializer with objects that need default=str."""
-
+    def test_non_serializable_value_does_not_raise(self):
         class TestObject:
-            def __str__(self):
+            def __repr__(self):
                 return "test_object"
 
-        test_data = {"object": TestObject()}
-
-        # Since orjson is available in this environment and doesn't handle non-serializable
-        # objects the same way as json.dumps(default=str), this will raise a TypeError.
-        # This exposes a limitation in the current implementation.
-        if importlib.util.find_spec("orjson") is not None:
-            # If orjson is available, it will raise TypeError for non-serializable objects
-            with pytest.raises(TypeError, match="Type is not JSON serializable"):
-                logging_config.orjson_serializer(test_data)
-        else:
-            # If orjson is not available, it should fall back to json with default=str
-            result = logging_config.orjson_serializer(test_data)
-            parsed = json.loads(result)
-            assert parsed["object"] == "test_object"
+        assert self._render(object=TestObject()) == {"object": "test_object"}
 
 
 class TestLogApiRequest:
