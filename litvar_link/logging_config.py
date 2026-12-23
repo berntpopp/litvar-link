@@ -45,7 +45,7 @@ def _build_processors(*, is_stdio_mode: bool) -> list[Processor]:
         return [
             *shared_processors,
             structlog.processors.dict_tracebacks,
-            structlog.processors.JSONRenderer(serializer=orjson_serializer),
+            structlog.processors.JSONRenderer(),
         ]
     # Console logging for development; disable colors in STDIO mode (ANSI-safe).
     return [
@@ -62,7 +62,9 @@ def _quiet_third_party_loggers(*, is_stdio_mode: bool) -> None:
             logging.getLogger(name).setLevel(logging.WARNING)
     else:
         logging.getLogger("uvicorn.access").setLevel(logging.INFO)
-        logging.getLogger("httpx").setLevel(logging.INFO)
+        # Their INFO lines carry the full request URL, i.e. the queried variant/gene (M3).
+        for name in ("httpx", "httpcore"):
+            logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def configure_logging() -> FilteringBoundLogger:
@@ -88,26 +90,6 @@ def configure_logging() -> FilteringBoundLogger:
     _quiet_third_party_loggers(is_stdio_mode=is_stdio_mode)
 
     return cast("FilteringBoundLogger", structlog.get_logger("litvar_link"))
-
-
-def orjson_serializer(obj: Any, *, default: Any = None, **_kwargs: Any) -> str:
-    """Fast JSON serializer using orjson.
-
-    structlog's ``JSONRenderer`` calls the serializer with a ``default``
-    callable (the fallback used for values that are not natively JSON
-    serializable) plus other keyword args; accept and forward ``default`` and
-    tolerate the rest so structured logging works under LOG_FORMAT=json.
-    """
-    try:
-        import orjson
-
-        if default is not None:
-            return orjson.dumps(obj, default=default).decode("utf-8")
-        return orjson.dumps(obj).decode("utf-8")
-    except ImportError:
-        import json
-
-        return json.dumps(obj, default=default or str)
 
 
 def _redact_url(url: str) -> str:

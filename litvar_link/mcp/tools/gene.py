@@ -110,10 +110,14 @@ async def _gene_body(
         raise ToolValidationError(str(exc)) from exc
 
     resp = await service.search_gene_variants(clean)
-    rows = [shape_variant_row(v.model_dump(), mode=response_mode) for v in resp.variants]
     # The gene endpoint returns EVERY variant, so total_count is the real upstream
     # figure -- and the cursor can now reach all 13,264 of them.
-    shaped = paginate(rows, limit=limit, offset=offset, total_count=len(rows))
+    total = len(resp.variants)
+    shaped = paginate(resp.variants, limit=limit, offset=offset, total_count=total)
+    # Shape only the page: a large gene has >10,000 rows.
+    shaped["results"] = [
+        shape_variant_row(v.model_dump(), mode=response_mode) for v in shaped["results"]
+    ]
     shaped["gene"] = clean
     shaped["cached"] = resp.cached
     _add_classification_counts(shaped, resp)

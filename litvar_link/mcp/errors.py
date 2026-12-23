@@ -46,7 +46,9 @@ from litvar_link.provenance import begin_fetch_log, retrieved_at
 logger = logging.getLogger(__name__)
 
 _HTTP_NOT_FOUND = 404
-_HTTP_CLIENT_ERROR = 400
+# The only statuses that blame the request itself; any other 4xx (e.g. a 403 block)
+# is LitVar2 refusing this server and must not send the caller to rewrite its input.
+_HTTP_INVALID_INPUT = frozenset({400, 414, 422})
 _MAX_MESSAGE_CHARS = 240
 
 # Fixed, upstream-body-free messages for errors whose exception text embeds the
@@ -73,7 +75,7 @@ def _classify_api_error(exc: LitVarAPIError) -> tuple[ErrorCode, bool, str]:
             "Confirm the identifier; call search_genetic_variants or resolve_rsid "
             "to resolve free text into a valid id first.",
         )
-    if status is not None and status >= _HTTP_CLIENT_ERROR:
+    if status in _HTTP_INVALID_INPUT:
         return (
             "invalid_input",
             False,

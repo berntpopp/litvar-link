@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+
 from litvar_link.exceptions import (
     LitVarAPIError,
     RateLimitError,
@@ -17,6 +20,23 @@ _ERROR_TEXT_PREVIEW = 200
 def backoff_delay(*, base: float, attempt: int) -> float:
     """Exponential backoff: ``base * 2**attempt`` seconds."""
     return float(base * (2**attempt))
+
+
+def parse_retry_after(value: str | None) -> float | None:
+    """Parse ``Retry-After`` (delta-seconds or HTTP-date); None when absent or unusable."""
+    if not value:
+        return None
+    try:
+        return max(0.0, float(int(value)))
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(value)
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
 def raise_for_status_code(
