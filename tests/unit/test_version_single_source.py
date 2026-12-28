@@ -45,12 +45,39 @@ def test_no_hardcoded_version_literal_in_package() -> None:
 
 
 def test_reported_versions_match_package() -> None:
+    from unittest.mock import AsyncMock, MagicMock
+
     from fastapi.testclient import TestClient
 
+    from litvar_link.api.routes.dependencies import get_litvar_client, get_variant_service
     from litvar_link.app import create_app
     from litvar_link.config import APIConfigModel
+    from litvar_link.server_manager import create_unified_app
+
+    expected = _pyproject_version()
+    assert expected not in {"0.0.0", "0.1.0"}
+
+    mock_client = MagicMock()
+    mock_client.health_check = AsyncMock(
+        return_value={"status": "healthy", "response_time_ms": 1.0}
+    )
+    mock_client.get_stats.return_value = {"total_requests": 0}
+    mock_service = MagicMock()
+    mock_service.cache_stats = {"total_requests": 0}
 
     app = create_app()
-    assert app.version == __version__
-    assert TestClient(app).get("/").json()["version"] == __version__
-    assert APIConfigModel().user_agent == f"LitVar-Link/{__version__}"
+    app.dependency_overrides[get_litvar_client] = lambda: mock_client
+    app.dependency_overrides[get_variant_service] = lambda: mock_service
+    client = TestClient(app)
+
+    assert app.version == expected
+    assert client.get("/").json()["version"] == expected
+    assert client.get("/health").json()["version"] == expected
+    assert client.get("/api/health/").json()["version"] == expected
+    assert APIConfigModel().user_agent == f"LitVar-Link/{expected}"
+
+    unified_app, _close_services = create_unified_app()
+    unified_client = TestClient(unified_app)
+    assert (
+        unified_client.get("/health", headers={"Host": "localhost"}).json()["version"] == expected
+    )
