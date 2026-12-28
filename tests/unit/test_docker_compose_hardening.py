@@ -86,7 +86,6 @@ def test_docker_npm_config_renders_only_the_files_strato_deploys() -> None:
     compose_files = [operand for argument, operand in pairwise(tokens) if argument == "-f"]
 
     assert compose_files == [
-        "docker/docker-compose.yml",
         "docker/docker-compose.npm.yml",
     ]
 
@@ -94,8 +93,8 @@ def test_docker_npm_config_renders_only_the_files_strato_deploys() -> None:
 def test_npm_compose_declares_expose_for_the_container_port() -> None:
     """The fleet controller's validate-deployed-overlay gate refuses a rendered model
     with no `expose` entry naming the image's container port: an undeclared port reads
-    as 'exposed ports differ from Compose'. docker-compose.npm.yml resets `ports` to
-    empty (NPM handles routing), so it must declare `expose: ["8000"]` itself."""
+    as 'exposed ports differ from Compose'. docker-compose.npm.yml is standalone and
+    publishes no host ports (NPM handles routing), so it declares `expose: ["8000"]`."""
     service = _load_compose("docker/docker-compose.npm.yml")["services"]["litvar-link"]
     assert [str(port) for port in service.get("expose") or []] == ["8000"]
 

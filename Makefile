@@ -130,5 +130,5 @@ docker-prod-config: ## Render production Compose configuration
 		$(DOCKER_COMPOSE) -f docker/docker-compose.yml -f docker/docker-compose.prod.yml config
 
 docker-npm-config: ## Render NPM Compose configuration
-	LITVAR_LINK_IMAGE=$${LITVAR_LINK_IMAGE:-$(PLACEHOLDER_IMAGE)} \
-		$(DOCKER_COMPOSE) -f docker/docker-compose.yml -f docker/docker-compose.npm.yml --env-file .env.docker.example config
+	GF_IMAGE=$${GF_IMAGE:-$${LITVAR_LINK_IMAGE:-$(PLACEHOLDER_IMAGE)}} \
+		$(DOCKER_COMPOSE) -f docker/docker-compose.npm.yml --env-file .env.docker.example config
