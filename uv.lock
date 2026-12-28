@@ -909,7 +909,7 @@ wheels = [
 
 [[package]]
 name = "litvar-link"
-version = "6.4.3"
+version = "6.4.4"
 source = { editable = "." }
 dependencies = [
     { name = "async-lru" },

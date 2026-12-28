@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.4.4] - 2026-12-28
+
+### Changed
+
+- Migrate `docker/docker-compose.npm.yml` and `container-release.json` to GeneFoundry Deploy
+  Contract Standard v1: single standalone deployed Compose file (C1), literal project name
+  `litvar-link` (C2), fleet-wide `${GF_IMAGE:-${LITVAR_LINK_IMAGE}}` image reference (C3), and
+  removal of the unused single-service internal network (C6).
+
 ## [6.4.3] - 2026-12-23
 
 ### Security

@@ -1,72 +1,67 @@
-# NPM Production deployment - extends base docker-compose.yml
-# Usage: docker-compose -f docker-compose.yml -f docker-compose.npm.yml up -d
-
-# Pin the compose project name so layering base+npm does not default to the
-# parent dir ("docker") and collide with other services' default project.
-name: litvar-link-npm
+# The ONE file the fleet controller deploys (Deploy Contract Standard v1, C1):
+# standalone, never layered on docker-compose.yml / docker-compose.prod.yml.
+# Usage: GF_IMAGE=ghcr.io/berntpopp/litvar-link@sha256:<digest> \
+#        docker compose -f docker/docker-compose.npm.yml --env-file .env.docker up -d
+#
+# Literal project name (C2): without it Compose names the project after this file's
+# directory, `docker`, which every fleet repo shares.
+name: litvar-link
 
 services:
   litvar-link:
-    # Deploy pulls the released, attested image; it never builds from source.
-    # `!reset` is required: the base compose file defines `build:`, and without this
-    # the merged model would still be buildable.
-    # Pin a digest, not a tag: there is no `latest`, and only a digest is immutable.
-    build: !reset null
-    image: ${LITVAR_LINK_IMAGE:?Set LITVAR_LINK_IMAGE to ghcr.io/berntpopp/litvar-link@sha256:<digest>}
+    # C3: one fleet-wide image variable; LITVAR_LINK_IMAGE stays a fallback for one release.
+    # No `:?` in the fallback (Compose evaluates a nested `:?` even when GF_IMAGE is set);
+    # with neither set the image is empty and every Compose command fails.
+    image: ${GF_IMAGE:-${LITVAR_LINK_IMAGE}}
     pull_policy: missing
+    # NPM resolves its upstream by container name, so this file pins it explicitly.
+    container_name: litvar_link_server
 
-    # Remove the base host-port mapping - NPM handles routing. `!reset` is
-    # required: a plain `ports: []` MERGES with (does not replace) the base
-    # list, leaving 8000:8000 published (collides with other host:8000 binds).
-    ports: !reset []
-    # GeneFoundry deploy contract: the fleet controller's validate-deployed-overlay
-    # gate requires an `expose` entry naming the same container port the image
-    # already EXPOSEs, so the rendered Compose model documents the port even
-    # though nothing is published to the host.
+    # GeneFoundry deploy contract: the fleet controller (strato_v6_docker_npm,
+    # scripts/utils/deployment_preflight.py) accepts a declared user only as numeric
+    # non-root, and its runtime observer proves the effective uid from /proc.
+    # This is THIS image's own uid:gid (docker/Dockerfile) -- sibling -link images differ.
+    user: "10001:10001"
+
+    # Behind NPM the service is expose-only (reachable solely via the proxy network):
+    # no published host ports.
     expose:
       - "8000"
 
-    # Use Docker/NPM environment file
+    # Use Docker/NPM environment files (both optional so standalone renders work cleanly).
     env_file:
+      - path: ../.env
+        required: false
       - path: ../.env.docker
         required: false
-    
-    # Add NPM network connectivity
-    networks:
-      - litvar_internal_net
-      - npm_proxy_network
-    
-    # Production environment overrides
+
+    # Production environment configuration
     environment:
       LITVAR_LINK_LOG_FORMAT: json
       LITVAR_LINK_LOG_LEVEL: INFO
       LITVAR_LINK_HOST: 0.0.0.0
+      LITVAR_LINK_PORT: 8000
       LITVAR_LINK_RELOAD: "false"
       LITVAR_LINK_ALLOWED_HOSTS: '["localhost","127.0.0.1","::1","litvar-link.genefoundry.org"]'
       LITVAR_LINK_ALLOWED_ORIGINS: '["https://litvar-link.genefoundry.org"]'
       LITVAR_LINK_CORS_ORIGINS: '["https://litvar-link.genefoundry.org"]'
 
     # Run the unified CLI server so the MCP facade is mounted at /mcp. The image
-    # default is the same guarded unified server; keep the command
-    # explicit here so the NPM deployment contract remains visible in Compose.
+    # default is the same guarded unified server; keep the command explicit here
+    # so the NPM deployment contract remains visible in Compose.
     command: ["litvar-link", "serve", "unified", "--host", "0.0.0.0", "--port", "8000"]
 
-    # Override the base lists rather than appending duplicates in the deployed
-    # base+NPM Compose chain.
+    # Runtime hardening: stateless service with read-only rootfs and bounded /tmp scratch.
     read_only: true
-    # GeneFoundry deploy contract: the fleet controller (strato_v6_docker_npm,
-    # scripts/utils/deployment_preflight.py) accepts a declared user only as numeric
-    # non-root, and its runtime observer proves the effective uid from /proc.
-    # This is THIS image's own uid:gid (docker/Dockerfile) -- sibling -link images differ.
-    user: "10001:10001"
-    tmpfs: !override
+    tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,mode=1777
-    security_opt: !override
+    security_opt:
       - no-new-privileges:true
-    cap_drop: !override
+    cap_drop:
       - ALL
     pids_limit: 256
     init: true
+    restart: unless-stopped
 
     # Enhanced health check for NPM routing
     healthcheck:
@@ -75,25 +70,18 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
-    
+
     # Production resource limits. Restart policy is intentionally NOT set here:
-    # `restart: unless-stopped` (docker-compose.yml) is the only restart policy
-    # this service declares. Compose applies `deploy.restart_policy` instead of
-    # `restart` whenever both are present, so adding one here would silently
-    # swap the container onto `on-failure:3` -- it would not come back after a
-    # host reboot or a Docker upgrade, and the fleet controller's runtime
-    # observer would refuse to deploy it ("restart policy differs from
-    # Compose"). Keep this service on plain `restart: unless-stopped`, like
-    # every sibling -link service.
+    # plain `restart: unless-stopped` is the only restart policy this service declares.
     deploy:
       resources:
         limits:
           memory: 1G
-          cpus: '1.0'
+          cpus: "1.0"
           pids: 256
         reservations:
           memory: 512M
-          cpus: '0.5'
+          cpus: "0.5"
 
     # Production logging with rotation
     logging:
@@ -103,9 +91,12 @@ services:
         max-file: "5"
         labels: "service=litvar-link,environment=production,deployment=npm"
 
+    # Only the external proxy network (C6): a single-service project network would
+    # consume a Docker address pool for nothing.
+    networks:
+      - npm_proxy_network
+
 networks:
-  litvar_internal_net:
-    driver: bridge
   npm_proxy_network:
     external: true
     # Default matches the NPM container's network on the GeneFoundry VPS.
